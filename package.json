@@ -1,7 +1,7 @@
 {
   "name": "@bakissation/fastify-satim",
-  "version": "1.1.0",
-  "description": "Fastify plugin for the Satim (SATIM-IPAY) payment gateway SDK",
+  "version": "0.0.0-semantically-released",
+  "description": "Fastify plugin for the SATIM (SATIM-IPAY) payment gateway — multi-tenant, built-in routes, schema validation, and typed decorators for CIB & Edahabia payments in Algeria. Works with Fastify v4 and v5.",
   "author": "Abdelbaki Berkati (@bakissation)",
   "license": "MIT",
   "type": "module",
@@ -21,36 +21,26 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
+  "sideEffects": false,
   "engines": {
     "node": ">=18"
   },
   "scripts": {
     "build": "tsup",
+    "dev": "tsup --watch",
     "test": "vitest run",
     "test:watch": "vitest",
+    "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "typecheck:test": "tsc --noEmit -p test/tsconfig.json",
     "prepublishOnly": "npm run build"
   },
-  "keywords": [
-    "fastify",
-    "fastify-plugin",
-    "satim",
-    "payment",
-    "gateway",
-    "algeria",
-    "cib",
-    "dzd",
-    "e-commerce"
-  ],
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/bakissation/fastify-satim"
-  },
   "dependencies": {
-    "@bakissation/satim": "^1.1.0",
+    "@bakissation/satim": "^1.2.0",
     "@sinclair/typebox": "^0.34.46",
     "fastify-plugin": "^5.1.0"
   },
@@ -58,10 +48,42 @@
     "fastify": "^4.0.0 || ^5.0.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.18.0",
     "@types/node": "^20.10.0",
+    "eslint": "^9.18.0",
     "fastify": "^4.28.0",
+    "semantic-release": "^25.0.3",
     "tsup": "^8.0.0",
     "typescript": "^5.3.0",
+    "typescript-eslint": "^8.20.0",
     "vitest": "^1.0.0"
-  }
+  },
+  "keywords": [
+    "fastify",
+    "fastify-plugin",
+    "satim",
+    "satim-ipay",
+    "payment",
+    "payment-gateway",
+    "gateway",
+    "algeria",
+    "cib",
+    "edahabia",
+    "dzd",
+    "e-commerce",
+    "typescript",
+    "multi-tenant"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bakissation/fastify-satim.git"
+  },
+  "bugs": {
+    "url": "https://github.com/bakissation/fastify-satim/issues"
+  },
+  "homepage": "https://github.com/bakissation/fastify-satim#readme"
 }
