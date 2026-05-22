@@ -23,20 +23,20 @@ const RegisterBodySchema = Type.Object({
   language: Type.Optional(Type.String()),
   currency: Type.Optional(Type.String()),
   fundingTypeIndicator: Type.Optional(Type.String()),
-});
+}, { additionalProperties: false });
 
 // Schema for confirm order request
 const ConfirmBodySchema = Type.Object({
   orderId: Type.String(),
   language: Type.Optional(Type.String()),
-});
+}, { additionalProperties: false });
 
 // Schema for refund order request
 const RefundBodySchema = Type.Object({
   orderId: Type.String(),
   amount: Type.Union([Type.Number(), Type.String(), Type.Integer()]),
   language: Type.Optional(Type.String()),
-});
+}, { additionalProperties: false });
 
 // TypeScript types extracted from schemas
 type RegisterBody = Static<typeof RegisterBodySchema>;
@@ -139,10 +139,21 @@ export const satimRoutes: FastifyPluginCallback<SatimRoutesPluginOptions> = (
         const body = request.body as RegisterBody;
         const client = await resolveClientForRequest(fastify, request, getClient);
 
+        // Whitelist fields explicitly (never spread raw body) so no unexpected input reaches the gateway.
         const params: RegisterOrderParams = {
-          ...body,
+          orderNumber: body.orderNumber,
           amount: normalizeAmount(body.amount),
+          returnUrl: body.returnUrl,
+          failUrl: body.failUrl,
+          description: body.description,
+          udf1: body.udf1,
+          udf2: body.udf2,
+          udf3: body.udf3,
+          udf4: body.udf4,
+          udf5: body.udf5,
           language: body.language as SatimLanguage | undefined,
+          currency: body.currency,
+          fundingTypeIndicator: body.fundingTypeIndicator,
         };
 
         const response = await client.register(params);

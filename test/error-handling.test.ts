@@ -37,14 +37,12 @@ describe('error handling', () => {
     });
 
     it('handles SatimApiError with 502 status', async () => {
-      const error = new Error('Payment failed') as Error & {
+      const error = new Error('Insufficient funds') as Error & {
         name: string;
-        errorCode?: string;
-        errorMessage?: string;
+        satimErrorCode?: number;
       };
       error.name = 'SatimApiError';
-      error.errorCode = 'INSUFFICIENT_FUNDS';
-      error.errorMessage = 'Insufficient funds';
+      error.satimErrorCode = 6;
 
       const mockRequest = {} as FastifyRequest;
       const mockReply = {
@@ -58,7 +56,7 @@ describe('error handling', () => {
       expect(mockReply.send).toHaveBeenCalledWith({
         error: 'Bad Gateway',
         message: 'Insufficient funds',
-        satimErrorCode: 'INSUFFICIENT_FUNDS',
+        satimErrorCode: 6,
         statusCode: 502,
       });
     });
@@ -66,10 +64,10 @@ describe('error handling', () => {
     it('handles HttpError with 502 status', async () => {
       const error = new Error('Network error') as Error & {
         name: string;
-        statusCode?: number;
+        httpStatus?: number;
       };
       error.name = 'HttpError';
-      error.statusCode = 503;
+      error.httpStatus = 503;
 
       const mockRequest = {} as FastifyRequest;
       const mockReply = {
@@ -173,7 +171,7 @@ describe('error handling', () => {
         register: vi.fn().mockRejectedValue(
           Object.assign(new Error('API Error'), {
             name: 'SatimApiError',
-            errorCode: 'INVALID_ORDER',
+            satimErrorCode: 6,
           })
         ),
       };
@@ -198,7 +196,7 @@ describe('error handling', () => {
       expect(response.statusCode).toBe(502);
       const body = JSON.parse(response.payload);
       expect(body.error).toBe('Bad Gateway');
-      expect(body.satimErrorCode).toBe('INVALID_ORDER');
+      expect(body.satimErrorCode).toBe(6);
     });
   });
 });
