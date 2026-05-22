@@ -65,6 +65,7 @@ function resolveRoutesOptions(
       config: {
         register: {},
         confirm: {},
+        getOrderStatus: {},
         refund: {},
       },
     };
@@ -188,3 +189,6 @@ export type {
   ConfirmOrderResponse,
   RefundOrderResponse,
 } from '@bakissation/satim';
+
+// Re-export useful helpers from core SDK
+export { OrderStatus, interpretOrderStatus } from '@bakissation/satim';

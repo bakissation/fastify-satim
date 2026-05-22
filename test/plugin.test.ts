@@ -5,8 +5,18 @@ import type { SatimClient } from '@bakissation/satim';
 
 /**
  * Creates a mock SatimClient for testing.
+ * Note: Uses number for amount instead of BigInt because JSON.stringify doesn't support BigInt.
  */
 function createMockClient(name = 'default'): SatimClient {
+  const confirmResponse = {
+    orderStatus: 2,
+    orderNumber: 'ORD001',
+    amount: 500000,
+    isSuccessful: () => true,
+    isPaid: () => true,
+    raw: {},
+  };
+
   return {
     name, // For multi-tenant testing
     register: vi.fn().mockResolvedValue({
@@ -15,14 +25,8 @@ function createMockClient(name = 'default'): SatimClient {
       isSuccessful: () => true,
       raw: {},
     }),
-    confirm: vi.fn().mockResolvedValue({
-      orderStatus: 2,
-      orderNumber: 'ORD001',
-      amount: 500000n,
-      isSuccessful: () => true,
-      isPaid: () => true,
-      raw: {},
-    }),
+    confirm: vi.fn().mockResolvedValue(confirmResponse),
+    getOrderStatus: vi.fn().mockResolvedValue(confirmResponse),
     refund: vi.fn().mockResolvedValue({
       isSuccessful: () => true,
       raw: {},
@@ -237,6 +241,47 @@ describe('fastify-satim plugin', () => {
       expect(mockClient.refund).toHaveBeenCalledWith('order-123', 5000n, 'en');
     });
 
+    it('POST /status calls client.getOrderStatus', async () => {
+      const mockClient = createMockClient();
+
+      await fastify.register(fastifySatim, {
+        client: mockClient,
+        routes: true,
+      });
+      await fastify.ready();
+
+      await fastify.inject({
+        method: 'POST',
+        url: '/satim/status',
+        payload: {
+          orderId: 'order-123',
+          language: 'fr',
+        },
+      });
+
+      expect(mockClient.getOrderStatus).toHaveBeenCalledWith('order-123', 'fr');
+    });
+
+    it('validates required fields on /status', async () => {
+      const mockClient = createMockClient();
+
+      await fastify.register(fastifySatim, {
+        client: mockClient,
+        routes: true,
+      });
+      await fastify.ready();
+
+      const response = await fastify.inject({
+        method: 'POST',
+        url: '/satim/status',
+        payload: {
+          // Missing: orderId
+        },
+      });
+
+      expect(response.statusCode).toBe(400);
+    });
+
     it('validates required fields on /register', async () => {
       const mockClient = createMockClient();
 
@@ -383,6 +428,7 @@ describe('fastify-satim plugin', () => {
           prefix: '/api/payments',
           register: { path: '/create-order' },
           confirm: { path: '/verify-payment' },
+          getOrderStatus: { path: '/check-status' },
           refund: { path: '/process-refund' },
         },
       });
@@ -400,6 +446,18 @@ describe('fastify-satim plugin', () => {
       });
 
       expect(response.statusCode).toBe(200);
+
+      // Test custom status path
+      const statusResponse = await fastify.inject({
+        method: 'POST',
+        url: '/api/payments/check-status',
+        payload: {
+          orderId: 'order-123',
+        },
+      });
+
+      expect(statusResponse.statusCode).toBe(200);
+      expect(mockClient.getOrderStatus).toHaveBeenCalledWith('order-123', undefined);
     });
 
     it('warns when GET method is used for routes', async () => {
