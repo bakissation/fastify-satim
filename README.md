@@ -1,13 +1,17 @@
 # @bakissation/fastify-satim
 
-Fastify plugin for the [Satim (SATIM-IPAY)](https://github.com/bakissation/satim) payment gateway SDK.
+A **Fastify plugin** for the [SATIM (SATIM-IPAY)](https://github.com/bakissation/satim-ts) payment gateway — drop SATIM **CIB & Edahabia** payments into any Fastify app with a typed `fastify.satim` decorator, optional built-in routes, schema validation, and multi-tenant support. Works with **Fastify v4 and v5**.
 
-## Requirements
+[![npm](https://img.shields.io/npm/v/@bakissation/fastify-satim?label=npm&color=cb3837)](https://www.npmjs.com/package/@bakissation/fastify-satim)
+[![CI](https://github.com/bakissation/fastify-satim/actions/workflows/ci.yml/badge.svg)](https://github.com/bakissation/fastify-satim/actions/workflows/ci.yml)
+[![license](https://img.shields.io/npm/l/@bakissation/fastify-satim?color=blue)](./LICENSE)
 
-- **Node.js >= 18**
-- **Fastify v4 or v5** (v4.0.0 or higher, v5.0.0 or higher)
+- 🧩 **Typed decorator** — `fastify.satim` exposes the full SATIM client (`register`, `getOrderStatus`, `confirm`, `refund`) with IDE autocompletion across all scopes.
+- 🏢 **Multi-tenant** — resolve different SATIM credentials per request via `getClient(request)`, or stay single-tenant with env vars / a config object / a pre-built client.
+- 🛣️ **Built-in routes (opt-in)** — `/register`, `/status`, `/confirm`, `/refund` with JSON-schema validation and per-route hooks — or wire your own.
+- 🔒 **Secure by default** — centralized error mapping that never leaks credentials, POST-only by default, and no secret logging.
 
-> **Note:** This plugin supports both Fastify v4 and v5. Fastify v5 requires Node.js 20+.
+> 📖 **[Read the case study →](https://berkati.xyz/case-studies/fastify-satim-plugin/)** — how this plugin cuts SATIM integration from hundreds of lines of boilerplate per project to a single `register()` call.
 
 ## Installation
 
@@ -15,47 +19,37 @@ Fastify plugin for the [Satim (SATIM-IPAY)](https://github.com/bakissation/satim
 npm install @bakissation/fastify-satim
 ```
 
-The core SDK `@bakissation/satim` is included as a dependency.
+Requires **Node.js ≥ 18** and **Fastify v4 or v5** (Fastify v5 needs Node 20+). The core SDK [`@bakissation/satim`](https://github.com/bakissation/satim-ts) is included as a dependency.
 
-## Quick Start
+## Quick start
 
 ```typescript
 import Fastify from 'fastify';
-import fastifySatim from '@bakissation/fastify-satim';
+import fastifySatim, { interpretOrderStatus } from '@bakissation/fastify-satim';
 
 const fastify = Fastify();
-
-// Register the plugin (see Configuration section for options)
 await fastify.register(fastifySatim, { fromEnv: true });
 
-// Use in your routes
+// Create an order, redirect the customer to the payment page
 fastify.post('/checkout', async (request, reply) => {
-  const response = await fastify.satim.register({
+  const order = await fastify.satim.register({
     orderNumber: 'ORD001',
-    amount: 5000, // 5000 DZD
+    amount: 5000,                 // 5000 DZD
     returnUrl: 'https://yoursite.com/payment/success',
     failUrl: 'https://yoursite.com/payment/fail',
     udf1: 'INV001',
   });
-
-  if (response.isSuccessful()) {
-    return { redirectUrl: response.formUrl };
-  }
-
+  if (order.isSuccessful()) return { redirectUrl: order.formUrl };
   return reply.status(400).send({ error: 'Failed to create order' });
 });
 
-fastify.post('/payment/callback', async (request, reply) => {
+// Verify payment status server-side after the redirect
+fastify.post('/payment/callback', async (request) => {
   const { orderId } = request.body as { orderId: string };
-
-  const response = await fastify.satim.confirm(orderId);
-
-  if (response.isPaid()) {
-    // Payment successful - fulfill the order
-    return { status: 'paid', orderNumber: response.orderNumber };
-  }
-
-  return { status: 'failed' };
+  const status = await fastify.satim.getOrderStatus(orderId);
+  return status.isPaid()
+    ? { status: 'paid', orderNumber: status.orderNumber }
+    : { status: interpretOrderStatus(status.orderStatus) };
 });
 
 await fastify.listen({ port: 3000 });
@@ -63,47 +57,38 @@ await fastify.listen({ port: 3000 });
 
 ## Configuration
 
-The plugin accepts four ways to configure the Satim client:
+The plugin accepts four ways to configure the SATIM client.
 
-### Option 1: Multi-Tenant with getClient (Recommended for Multi-Tenant)
-
-For applications serving multiple tenants with different Satim credentials:
+### Option 1 — Multi-tenant with `getClient` (recommended for multi-tenant)
 
 ```typescript
 import { createSatimClient } from '@bakissation/satim';
 
-// Store clients per tenant (example using a Map)
 const tenantClients = new Map();
 
 await fastify.register(fastifySatim, {
   getClient: (request) => {
     const tenantId = request.headers['x-tenant-id'];
-
-    // Return cached client or create new one
     if (!tenantClients.has(tenantId)) {
-      const client = createSatimClient({
-        userName: getTenantConfig(tenantId).userName,
-        password: getTenantConfig(tenantId).password,
-        terminalId: getTenantConfig(tenantId).terminalId,
+      const cfg = getTenantConfig(tenantId);
+      tenantClients.set(tenantId, createSatimClient({
+        userName: cfg.userName,
+        password: cfg.password,
+        terminalId: cfg.terminalId,
         apiBaseUrl: 'https://test2.satim.dz/payment/rest',
-      });
-      tenantClients.set(tenantId, client);
+      }));
     }
-
     return tenantClients.get(tenantId);
   },
   routes: true,
 });
 ```
 
-When `getClient` is provided, it takes precedence over all other configuration methods.
+When `getClient` is provided it takes precedence over all other configuration methods.
 
-### Option 2: Environment Variables (Recommended for Single-Tenant)
-
-Set up your environment variables and use `fromEnv: true`:
+### Option 2 — Environment variables (recommended for single-tenant)
 
 ```bash
-# Required
 SATIM_USERNAME=your_merchant_username
 SATIM_PASSWORD=your_merchant_password
 SATIM_TERMINAL_ID=E010XXXXXX
@@ -114,9 +99,7 @@ SATIM_API_URL=https://test2.satim.dz/payment/rest
 await fastify.register(fastifySatim, { fromEnv: true });
 ```
 
-### Option 3: Configuration Object
-
-Pass the configuration directly:
+### Option 3 — Configuration object
 
 ```typescript
 await fastify.register(fastifySatim, {
@@ -131,30 +114,18 @@ await fastify.register(fastifySatim, {
 });
 ```
 
-### Option 4: Pre-created Client
-
-For advanced use cases, create the client yourself:
+### Option 4 — Pre-created client
 
 ```typescript
 import { createSatimClient } from '@bakissation/satim';
 
-const client = createSatimClient({
-  userName: 'your_username',
-  password: 'your_password',
-  terminalId: 'E010XXXXXX',
-  apiBaseUrl: 'https://test2.satim.dz/payment/rest',
-  logger: {
-    enableDevLogging: false,
-    level: 'warn',
-  },
-});
-
+const client = createSatimClient({ /* ... */ });
 await fastify.register(fastifySatim, { client });
 ```
 
 ## API
 
-After registering the plugin, the `SatimClient` is available as `fastify.satim`:
+After registering the plugin, the SATIM client is available as `fastify.satim`:
 
 ### `fastify.satim.register(params)`
 
@@ -163,28 +134,38 @@ Creates a new payment order.
 ```typescript
 const response = await fastify.satim.register({
   orderNumber: 'ORD001',     // Required: unique order ID (max 10 chars)
-  amount: 5000,               // Required: amount in DZD (min 50 DZD)
+  amount: 5000,               // Required: amount in DZD (min 50). Accepts number, string, or bigint
   returnUrl: 'https://...',   // Required: success redirect URL
   failUrl: 'https://...',     // Optional: failure redirect URL
-  udf1: 'REF001',            // Required: your reference
+  udf1: 'REF001',             // Required: your reference
 });
 
-if (response.isSuccessful()) {
-  console.log('Redirect to:', response.formUrl);
+if (response.isSuccessful()) console.log('Redirect to:', response.formUrl);
+```
+
+### `fastify.satim.getOrderStatus(orderId, language?)`
+
+Checks the current status of an order — use this to verify payment after the customer redirect.
+
+```typescript
+import { interpretOrderStatus } from '@bakissation/fastify-satim';
+
+const response = await fastify.satim.getOrderStatus(orderId);
+
+if (response.isPaid()) {
+  console.log('Payment successful!', response.amount);
+} else {
+  console.log('Status:', interpretOrderStatus(response.orderStatus));
 }
 ```
 
 ### `fastify.satim.confirm(orderId, language?)`
 
-Confirms a payment after customer redirect.
+Alias for `getOrderStatus()` — both call the same SATIM endpoint and return identical responses.
 
 ```typescript
 const response = await fastify.satim.confirm(orderId);
-
-if (response.isPaid()) {
-  console.log('Payment successful!');
-  console.log('Amount:', response.amount);
-}
+if (response.isPaid()) console.log('Payment successful!');
 ```
 
 ### `fastify.satim.refund(orderId, amount, language?)`
@@ -193,33 +174,20 @@ Refunds a completed transaction.
 
 ```typescript
 const response = await fastify.satim.refund(orderId, 5000);
-
-if (response.isSuccessful()) {
-  console.log('Refund processed');
-}
+if (response.isSuccessful()) console.log('Refund processed');
 ```
 
-## Optional Routes
+## Optional routes
 
-For quick prototyping or simple integrations, you can enable built-in routes with flexible configuration:
-
-### Basic Route Configuration
+For quick prototyping or simple integrations, enable built-in routes:
 
 ```typescript
-// Enable all routes with defaults (POST method, default paths)
-await fastify.register(fastifySatim, {
-  fromEnv: true,
-  routes: true,
-});
+// All routes, defaults (POST, default paths)
+await fastify.register(fastifySatim, { fromEnv: true, routes: true });
 
-// Custom prefix for all routes
-await fastify.register(fastifySatim, {
-  fromEnv: true,
-  routes: { prefix: '/api/payments' },
-});
+// Custom prefix
+await fastify.register(fastifySatim, { fromEnv: true, routes: { prefix: '/api/payments' } });
 ```
-
-### Advanced Route Configuration
 
 Configure each route individually with custom paths, methods, and hooks:
 
@@ -228,208 +196,61 @@ await fastify.register(fastifySatim, {
   fromEnv: true,
   routes: {
     prefix: '/api/payments',
-
-    // Only enable specific routes
     register: {
-      path: '/create-order', // Custom path
-      method: 'POST',        // HTTP method (default: POST)
-      preHandler: async (request, reply) => {
-        // Route-specific authentication
-        if (!request.headers.authorization) {
-          throw new Error('Unauthorized');
-        }
+      path: '/create-order',
+      method: 'POST',
+      preHandler: async (request) => {
+        if (!request.headers.authorization) throw new Error('Unauthorized');
       },
     },
-
-    confirm: {
-      path: '/verify',
-      // Per-route hooks
-      onSend: async (request, reply, payload) => {
-        // Log successful confirmations
-        console.log('Payment confirmed:', payload);
-        return payload;
-      },
-    },
-
-    // Omit 'refund' to not register the refund route
+    getOrderStatus: { path: '/check-status' },
+    // Omit a key to skip registering that route
   },
-
-  // Global hooks applied to all registered routes (can be overridden per-route)
-  preHandler: async (request, reply) => {
-    // Global authentication logic
-  },
+  preHandler: async (request, reply) => { /* global hook for all routes */ },
 });
 ```
 
-### Available Routes
+### Available routes
 
-When enabled, the following routes are registered:
-
-| Route Key | Default Path | Default Method | Description |
-|-----------|--------------|----------------|-------------|
+| Route key | Default path | Method | Description |
+|-----------|--------------|--------|-------------|
 | `register` | `/register` | POST | Create a new payment order |
-| `confirm` | `/confirm` | POST | Confirm a payment |
+| `getOrderStatus` | `/status` | POST | Check order payment status |
+| `confirm` | `/confirm` | POST | Confirm a payment (alias of status) |
 | `refund` | `/refund` | POST | Refund a transaction |
 
-**Note:** Only routes explicitly configured will be registered. If you provide a routes object with only `register`, only the register route will be available.
+> Only routes you configure are registered. These are convenience endpoints — for production, add authentication, CSRF protection, and rate limiting (see [Security](#security)).
 
-### Route Request Bodies
+### Route request bodies
 
-All routes accept bigint amounts as numbers, strings, or integers for handling large values.
+Amounts accept numbers, strings, or integers (large values handled via BigInt).
 
-**POST /register**
-```json
-{
-  "orderNumber": "ORD001",
-  "amount": 5000,
-  "returnUrl": "https://example.com/success",
-  "udf1": "REF001",
-  "failUrl": "https://example.com/fail",
-  "description": "Order description"
-}
+```jsonc
+// POST /register
+{ "orderNumber": "ORD001", "amount": 5000, "returnUrl": "https://example.com/success", "udf1": "REF001" }
+
+// POST /status  (and POST /confirm)
+{ "orderId": "order-id-from-register", "language": "fr" }
+
+// POST /refund
+{ "orderId": "order-id", "amount": 5000, "language": "fr" }
 ```
-
-**Large amount example (using string):**
-```json
-{
-  "orderNumber": "ORD002",
-  "amount": "999999999999999999",
-  "returnUrl": "https://example.com/success",
-  "udf1": "REF002"
-}
-```
-
-**POST /confirm**
-```json
-{
-  "orderId": "order-id-from-register",
-  "language": "fr"
-}
-```
-
-**POST /refund**
-```json
-{
-  "orderId": "order-id",
-  "amount": 5000,
-  "language": "fr"
-}
-```
-
-**Refund with large amount (using string):**
-```json
-{
-  "orderId": "order-id",
-  "amount": "999999999999999999",
-  "language": "fr"
-}
-```
-
-> **Note:** These routes are convenience endpoints for simple use cases. For production applications, you should implement your own routes with proper authentication, CSRF protection, validation, and business logic. See the Security section below.
-
-## TypeScript
-
-The plugin includes full TypeScript support with module augmentation:
-
-```typescript
-import Fastify from 'fastify';
-import fastifySatim from '@bakissation/fastify-satim';
-import type { SatimClient } from '@bakissation/fastify-satim';
-
-const fastify = Fastify();
-await fastify.register(fastifySatim, { fromEnv: true });
-
-// TypeScript knows about fastify.satim
-const client: SatimClient = fastify.satim;
-```
-
-### Exported Types
-
-```typescript
-import type {
-  FastifySatimOptions,
-  FastifySatimRoutesOptions,
-  RouteConfig,
-  SatimClient,
-  SatimConfig,
-  RegisterOrderParams,
-  RegisterOrderResponse,
-  ConfirmOrderResponse,
-  RefundOrderResponse,
-} from '@bakissation/fastify-satim';
-
-// Also export the error handler
-import { satimErrorHandler } from '@bakissation/fastify-satim';
-```
-
-## Encapsulation
-
-This plugin uses `fastify-plugin` to ensure the `satim` decorator is available in all scopes:
-
-```typescript
-await fastify.register(fastifySatim, { fromEnv: true });
-
-// Available in the root scope
-fastify.satim.register({ ... });
-
-// Also available in child scopes
-fastify.register(async (childFastify) => {
-  childFastify.satim.confirm('order-id');
-});
-```
-
-## Error Handling
-
-The plugin throws an error if:
-
-1. No configuration is provided (neither `client`, `config`, nor `fromEnv: true`)
-2. The plugin is registered twice on the same instance
-
-```typescript
-// This will throw
-await fastify.register(fastifySatim, {}); // Missing configuration
-
-// This will also throw
-await fastify.register(fastifySatim, { fromEnv: true });
-await fastify.register(fastifySatim, { fromEnv: true }); // Double registration
-```
-
-For SDK-specific errors (validation, HTTP, API errors), see the [@bakissation/satim documentation](https://github.com/bakissation/satim).
 
 ## Security
 
-### Authentication and CSRF Protection
-
-**IMPORTANT:** All payment routes should be protected by authentication and CSRF tokens. The plugin will log a warning if you configure any route to use GET method.
-
-#### Integrating CSRF Protection
-
-Use `@fastify/csrf-protection` to secure your payment routes:
-
-```bash
-npm install @fastify/csrf-protection
-```
+Payment routes should always be protected by authentication and CSRF tokens. The plugin warns if any route is configured to use `GET`.
 
 ```typescript
 import csrf from '@fastify/csrf-protection';
 
 await fastify.register(csrf);
-
 await fastify.register(fastifySatim, {
   fromEnv: true,
   routes: {
-    register: {
-      preHandler: fastify.csrfProtection, // CSRF protection
-    },
-    confirm: {
+    register: { preHandler: fastify.csrfProtection },
+    getOrderStatus: {
       preHandler: [
-        // Multiple hooks: authentication + CSRF
-        async (request, reply) => {
-          // Verify user authentication
-          if (!request.user) {
-            throw new Error('Unauthorized');
-          }
-        },
+        async (request) => { if (!request.user) throw new Error('Unauthorized'); },
         fastify.csrfProtection,
       ],
     },
@@ -437,96 +258,65 @@ await fastify.register(fastifySatim, {
 });
 ```
 
-#### Authentication Example
+### Centralized error handling
+
+The plugin maps SDK errors to safe HTTP responses without leaking sensitive data:
 
 ```typescript
-await fastify.register(fastifySatim, {
-  fromEnv: true,
-  // Global authentication for all payment routes
-  preHandler: async (request, reply) => {
-    const token = request.headers.authorization?.replace('Bearer ', '');
-
-    if (!token) {
-      reply.code(401).send({ error: 'Unauthorized' });
-      return;
-    }
-
-    try {
-      request.user = await verifyToken(token);
-    } catch (error) {
-      reply.code(401).send({ error: 'Invalid token' });
-      return;
-    }
-  },
-  routes: true,
-});
+// ValidationError → 400, SatimApiError → 502, TimeoutError → 504
+{ "error": "Bad Request", "message": "Invalid amount: must be at least 50 DZD", "statusCode": 400 }
 ```
 
-### Error Handling
-
-The plugin includes centralized error handling that:
-
-- Maps SDK errors to appropriate HTTP status codes
-- Prevents leaking sensitive data in error responses
-- Provides structured error responses
-
-**Error Response Format:**
-
-```typescript
-// ValidationError (400 Bad Request)
-{
-  "error": "Bad Request",
-  "message": "Invalid amount: must be at least 50 DZD",
-  "statusCode": 400
-}
-
-// SatimApiError (502 Bad Gateway)
-{
-  "error": "Bad Gateway",
-  "message": "Insufficient funds",
-  "satimErrorCode": "INSUFFICIENT_FUNDS",
-  "statusCode": 502
-}
-
-// TimeoutError (504 Gateway Timeout)
-{
-  "error": "Gateway Timeout",
-  "message": "Payment gateway request timed out",
-  "statusCode": 504
-}
-```
-
-You can also use the error handler directly:
+Use it directly if you like:
 
 ```typescript
 import { satimErrorHandler } from '@bakissation/fastify-satim';
-
-// Apply to specific routes
 fastify.setErrorHandler(satimErrorHandler);
 ```
 
-### Best Practices
+### Best practices
 
-- **No secret logging:** The plugin does not log credentials or sensitive data. Logging behavior is controlled by the core SDK's configuration.
-- **Environment variables:** Always use environment variables for credentials in production.
-- **Server-side confirmation:** Always call `confirm()` server-side after payment. Never trust client-side callbacks alone.
-- **HTTPS only:** Always use HTTPS in production to protect credentials and payment data in transit.
-- **Rate limiting:** Implement rate limiting on payment routes to prevent abuse.
-- **Validation:** Validate all order data before creating payments (amount limits, order uniqueness, etc.).
-- **Idempotency:** Use unique `orderNumber` values to prevent duplicate payments.
-- **Multi-tenant isolation:** When using `getClient`, ensure proper tenant isolation to prevent credential leakage between tenants.
+- **No secret logging** — the plugin never logs credentials; logging is controlled by the core SDK.
+- **Server-side verification** — always call `getOrderStatus()` / `confirm()` server-side; never trust client callbacks alone.
+- **HTTPS + rate limiting** in production; validate order data; use unique `orderNumber`s.
+- **Multi-tenant isolation** — when using `getClient`, keep tenant credentials/responses isolated.
 
-## Author
+Found a vulnerability? See [SECURITY.md](./SECURITY.md) — please don't open a public issue.
 
-**Abdelbaki Berkati** — [berkati.xyz](https://berkati.xyz) · [@bakissation](https://github.com/bakissation)
+## Encapsulation
 
-[Read the case study →](https://berkati.xyz/case-studies/fastify-satim-plugin/)
+The plugin uses `fastify-plugin`, so `fastify.satim` is available in the root scope and all child scopes.
+
+## TypeScript
+
+Full type support with module augmentation for `fastify.satim`:
+
+```typescript
+import type {
+  FastifySatimOptions, FastifySatimRoutesOptions, RouteConfig,
+  SatimClient, SatimConfig,
+  RegisterOrderParams, RegisterOrderResponse,
+  ConfirmOrderResponse, RefundOrderResponse,
+} from '@bakissation/fastify-satim';
+
+// Helpers and error handler re-exported from the core SDK
+import { satimErrorHandler, OrderStatus, interpretOrderStatus } from '@bakissation/fastify-satim';
+```
+
+## Contributing
+
+Issues and PRs are welcome — please read [CONTRIBUTING.md](./CONTRIBUTING.md) and the [Code of Conduct](./CODE_OF_CONDUCT.md) first. Releases are automated from [Conventional Commits](https://www.conventionalcommits.org/) via semantic-release; **don't bump the version or edit the changelog by hand**.
+
+## Credits
+
+Built and maintained by **Abdelbaki Berkati** — [berkati.xyz](https://berkati.xyz) · [@bakissation](https://github.com/bakissation).
+📖 [Read the case study →](https://berkati.xyz/case-studies/fastify-satim-plugin/)
+
+## See also
+
+- [@bakissation/satim](https://github.com/bakissation/satim-ts) — the core SDK
+- [Fastify Plugins Guide](https://fastify.dev/docs/latest/Reference/Plugins/)
 
 ## License
 
-MIT
-
-## See Also
-
-- [@bakissation/satim](https://github.com/bakissation/satim) - Core SDK documentation
-- [Fastify Plugins Guide](https://fastify.dev/docs/latest/Reference/Plugins/)
+[MIT](./LICENSE)
