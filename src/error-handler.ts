@@ -16,7 +16,7 @@ function isValidationError(error: unknown): error is Error & { name: 'Validation
  */
 function isSatimApiError(
   error: unknown
-): error is Error & { name: 'SatimApiError'; errorCode?: string; errorMessage?: string } {
+): error is Error & { name: 'SatimApiError'; satimErrorCode?: number } {
   return error instanceof Error && error.name === 'SatimApiError';
 }
 
@@ -25,7 +25,7 @@ function isSatimApiError(
  */
 function isHttpError(
   error: unknown
-): error is Error & { name: 'HttpError'; statusCode?: number }  {
+): error is Error & { name: 'HttpError'; httpStatus?: number } {
   return error instanceof Error && error.name === 'HttpError';
 }
 
@@ -67,8 +67,8 @@ export function handleSatimError(
   if (isSatimApiError(error)) {
     reply.status(502).send({
       error: 'Bad Gateway',
-      message: error.errorMessage || error.message,
-      satimErrorCode: error.errorCode,
+      message: error.message,
+      satimErrorCode: error.satimErrorCode,
       statusCode: 502,
     });
     return;
@@ -76,7 +76,7 @@ export function handleSatimError(
 
   // HttpError: HTTP request to Satim failed
   if (isHttpError(error)) {
-    const statusCode = error.statusCode && error.statusCode >= 500 ? error.statusCode : 502;
+    const statusCode = error.httpStatus && error.httpStatus >= 500 ? error.httpStatus : 502;
     reply.status(statusCode).send({
       error: 'Bad Gateway',
       message: 'Failed to communicate with payment gateway',
