@@ -175,6 +175,30 @@ export const satimRoutes: FastifyPluginCallback<SatimRoutesPluginOptions> = (
     });
   }
 
+  // Register /status route (alias for confirm with clearer name)
+  if (routesConfig.getOrderStatus) {
+    const config = routesConfig.getOrderStatus;
+    const method = config.method ?? 'POST';
+    const path = config.path ?? '/status';
+
+    warnIfGetMethod('getOrderStatus', config);
+
+    fastify.route({
+      method,
+      url: path,
+      schema: method === 'POST' ? { body: ConfirmBodySchema } : undefined,
+      preHandler: mergeHooks(globalPreHandler, config.preHandler),
+      onSend: mergeHooks(globalOnSend, config.onSend),
+      handler: async (request, reply) => {
+        const { orderId, language } = request.body as ConfirmBody;
+        const client = await resolveClientForRequest(fastify, request, getClient);
+
+        const response = await client.getOrderStatus(orderId, language as SatimLanguage | undefined);
+        return reply.send(response);
+      },
+    });
+  }
+
   // Register /refund route
   if (routesConfig.refund) {
     const config = routesConfig.refund;
