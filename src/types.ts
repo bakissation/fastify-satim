@@ -51,6 +51,13 @@ export interface FastifySatimRoutesOptions {
   confirm?: RouteConfig;
 
   /**
+   * Configuration for the getOrderStatus route.
+   * If not provided, the route will not be registered.
+   * This calls the same endpoint as confirm but with a more intuitive name.
+   */
+  getOrderStatus?: RouteConfig;
+
+  /**
    * Configuration for the refund route.
    * If not provided, the route will not be registered.
    */
