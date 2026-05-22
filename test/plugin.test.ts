@@ -303,6 +303,36 @@ describe('fastify-satim plugin', () => {
       expect(response.statusCode).toBe(400);
     });
 
+    it('never forwards unknown fields to the SDK on /register', async () => {
+      const mockClient = createMockClient();
+
+      await fastify.register(fastifySatim, {
+        client: mockClient,
+        routes: true,
+      });
+      await fastify.ready();
+
+      await fastify.inject({
+        method: 'POST',
+        url: '/satim/register',
+        payload: {
+          orderNumber: 'ORD001',
+          amount: 5000,
+          returnUrl: 'https://example.com/success',
+          udf1: 'REF001',
+          injected: 'should-not-reach-sdk',
+          additionalParams: { evil: 'no' },
+        },
+      });
+
+      // Whether ajv strips or rejects, an injected field must never reach the gateway client.
+      const calledWith = (mockClient.register as ReturnType<typeof vi.fn>).mock.calls[0]?.[0];
+      if (calledWith) {
+        expect(calledWith).not.toHaveProperty('injected');
+        expect(calledWith).not.toHaveProperty('additionalParams');
+      }
+    });
+
     it('validates required fields on /confirm', async () => {
       const mockClient = createMockClient();
 
