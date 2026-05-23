@@ -5,7 +5,8 @@ import type { FastifySatimRoutesOptions, RouteConfig } from './types.js';
 
 /**
  * TypeBox schemas for route request bodies.
- * Supports bigint amounts (number, string, or integer).
+ * Amounts accept a number or string in DZD; precision (incl. decimals) is handled
+ * by @bakissation/dinar inside the SATIM SDK.
  */
 
 // Schema for register order request
@@ -74,20 +75,6 @@ async function resolveClientForRequest(
 }
 
 /**
- * Normalizes amount to bigint (handles number, string, or bigint).
- */
-function normalizeAmount(amount: number | string | bigint): bigint {
-  if (typeof amount === 'bigint') {
-    return amount;
-  }
-  if (typeof amount === 'string') {
-    return BigInt(amount);
-  }
-  // Convert number to bigint (truncate decimals)
-  return BigInt(Math.trunc(amount));
-}
-
-/**
  * Merges global and per-route hooks.
  */
 function mergeHooks<T>(
@@ -142,7 +129,7 @@ export const satimRoutes: FastifyPluginCallback<SatimRoutesPluginOptions> = (
         // Whitelist fields explicitly (never spread raw body) so no unexpected input reaches the gateway.
         const params: RegisterOrderParams = {
           orderNumber: body.orderNumber,
-          amount: normalizeAmount(body.amount),
+          amount: body.amount,
           returnUrl: body.returnUrl,
           failUrl: body.failUrl,
           description: body.description,
@@ -230,7 +217,7 @@ export const satimRoutes: FastifyPluginCallback<SatimRoutesPluginOptions> = (
 
         const response = await client.refund(
           orderId,
-          normalizeAmount(amount),
+          amount,
           language as SatimLanguage | undefined
         );
         return reply.send(response);
