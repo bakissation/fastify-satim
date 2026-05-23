@@ -132,7 +132,7 @@ describe('fastify-satim plugin', () => {
       expect(registerResponse.statusCode).toBe(200);
       expect(mockClient.register).toHaveBeenCalledWith({
         orderNumber: 'ORD001',
-        amount: 5000n,
+        amount: 5000,
         returnUrl: 'https://example.com/success',
         udf1: 'REF001',
         language: undefined,
@@ -190,7 +190,7 @@ describe('fastify-satim plugin', () => {
 
       expect(mockClient.register).toHaveBeenCalledWith({
         orderNumber: 'ORD001',
-        amount: 5000n,
+        amount: 5000,
         returnUrl: 'https://example.com/success',
         udf1: 'REF001',
         description: 'Test order',
@@ -238,7 +238,7 @@ describe('fastify-satim plugin', () => {
         },
       });
 
-      expect(mockClient.refund).toHaveBeenCalledWith('order-123', 5000n, 'en');
+      expect(mockClient.refund).toHaveBeenCalledWith('order-123', 5000, 'en');
     });
 
     it('POST /status calls client.getOrderStatus', async () => {
@@ -588,7 +588,7 @@ describe('fastify-satim plugin', () => {
       expect(response.statusCode).toBe(200);
       expect(mockClient.register).toHaveBeenCalledWith(
         expect.objectContaining({
-          amount: 5000n,
+          amount: 5000,
         })
       );
     });
@@ -616,7 +616,7 @@ describe('fastify-satim plugin', () => {
       expect(response.statusCode).toBe(200);
       expect(mockClient.register).toHaveBeenCalledWith(
         expect.objectContaining({
-          amount: 9007199254740991n,
+          amount: 9007199254740991,
         })
       );
     });
@@ -642,7 +642,7 @@ describe('fastify-satim plugin', () => {
       expect(response.statusCode).toBe(200);
       expect(mockClient.refund).toHaveBeenCalledWith(
         'order-123',
-        9007199254740991n,
+        9007199254740991,
         undefined
       );
     });
