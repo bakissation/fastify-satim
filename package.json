@@ -40,7 +40,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@bakissation/satim": "^1.2.0",
+    "@bakissation/satim": "^2.0.0",
     "@sinclair/typebox": "^0.34.46",
     "fastify-plugin": "^5.1.0"
   },

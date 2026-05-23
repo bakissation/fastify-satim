@@ -48,7 +48,7 @@ await fastify.register(fastifySatim, {
 
 ## Request bodies
 
-Amounts accept numbers, strings, or integers (large values handled via BigInt).
+Amounts accept a number or string in DZD and are passed straight to the SDK, where `@bakissation/dinar` handles precision (including decimals like `806.5`). Minimum 50 DZD.
 
 ```jsonc
 // POST /register
