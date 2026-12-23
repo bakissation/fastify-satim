@@ -68,6 +68,8 @@ const client = createSatimClient({ /* ... */ });
 await fastify.register(fastifySatim, { client });
 ```
 
+A client you build yourself, here or in `getClient`, reads amounts by the rules of the `@bakissation/satim` it comes from. Use version 3: version 2 still guesses a text such as `"12da34"`.
+
 ## Errors at registration
 
 The plugin throws if no configuration is provided (none of `client` / `config` / `fromEnv` / `getClient`), or if it's registered twice on the same instance.
