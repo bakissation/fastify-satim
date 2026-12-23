@@ -621,6 +621,32 @@ describe('fastify-satim plugin', () => {
       );
     });
 
+    it('answers 400 to a text that is not one amount, without calling SATIM', async () => {
+      const fetch = vi.fn();
+      await fastify.register(fastifySatim, {
+        config: {
+          userName: 'user',
+          password: 'pass',
+          terminalId: 'E000000000',
+          apiBaseUrl: 'https://satim.test/payment/rest',
+          http: { fetch },
+        },
+        routes: true,
+      });
+      await fastify.ready();
+
+      for (const amount of ['12da34', '5000 DA.', '5,000.000,00']) {
+        const response = await fastify.inject({
+          method: 'POST',
+          url: '/satim/refund',
+          payload: { orderId: 'order-123', amount },
+        });
+        expect(response.statusCode).toBe(400);
+        expect(response.json().message).toBe('Amount must be a valid number');
+      }
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
     it('handles large bigint amounts in refund', async () => {
       const mockClient = createMockClient();
 
